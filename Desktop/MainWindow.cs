@@ -71,6 +71,7 @@ public sealed partial class MainWindow : Window
         toast.Margin=new(12,60,12,0); toast.IsVisible=false; toast.IsHitTestVisible=false;
         LoadLocal(configDirectory??AppContext.BaseDirectory);
         send=ButtonOf(Icon("up",19,White,2.3),Submit,"发送 · Enter","Send");
+        switchDraft=ButtonOf(Label("切换草稿",13,Blue),SwitchDraft,"切换到另一道题的草稿","SwitchDraft");
         send.Classes.Remove("action");
         send.Resources["ButtonBackgroundPointerOver"]=Brush("#275FC9");
         send.Resources["ButtonBackgroundPressed"]=Ink;
@@ -126,6 +127,7 @@ public sealed partial class MainWindow : Window
     private void RefreshControls()
     {
         bool busy=request!=null;
+        switchDraft.IsVisible=!busy && drafts.Count>0;
         send.IsEnabled=busy || !string.IsNullOrWhiteSpace(input.Text) || attachment!=null;
         send.Background=busy?Ink:Blue;
         send.Content=busy?new Border {Width=12,Height=12,CornerRadius=new(2),Background=White}:Icon("up",19,White,2.3);

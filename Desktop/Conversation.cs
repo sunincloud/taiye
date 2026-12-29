@@ -17,6 +17,8 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? request;
     private ResponseStatus? running;
     private Button? retryButton;
+    private readonly Queue<Entry> drafts = new();
+    private readonly Button switchDraft;
     private void StopRequest()
     {
         running?.Dispose();request?.Cancel();
@@ -29,7 +31,7 @@ public sealed partial class MainWindow : Window
     private void Switch(Chat chat)
     {
         StopRequest();request=null;running=null;RevealChat();Dismiss();current=chat;
-        input.Text="";Attach(null);messages.Children.Clear();retryButton=null;
+        drafts.Clear();input.Text="";Attach(null);messages.Children.Clear();retryButton=null;
         if(chat.Messages.Count==0) { filter.Text="";filter.IsVisible=false; }
         foreach(var entry in chat.Messages) messages.Children.Add(entry.Role=="user"?Question(entry):Answer(entry));
         SetEmpty();PopulateHistory();Scroll();
@@ -87,6 +89,19 @@ public sealed partial class MainWindow : Window
         if((text.Length==0 && attachment==null) || !Configured()) return;
         RunQuestion(new Entry("user",text,attachment),false);
     }
+    private void RestoreDraft(Entry entry)
+    {
+        // A question and its image belong together, even if the next draft is already being edited.
+        if(attachment!=null || !string.IsNullOrWhiteSpace(input.Text))
+            drafts.Enqueue(new Entry("user",input.Text??"",attachment));
+        input.Text=entry.Text;
+        Attach(entry.Image);
+        input.Focus();
+    }
+    private void SwitchDraft()
+    {
+        if(request==null && drafts.TryDequeue(out var next)) RestoreDraft(next);
+    }
     private async void RunQuestion(Entry entry,bool retry)
     {
         var chat=current;
@@ -136,6 +151,8 @@ public sealed partial class MainWindow : Window
             }
             chat.Updated=DateTime.Now;if(!chats.Contains(chat)) chats.Add(chat);
             messages.Children.Remove(pending);messages.Children.Add(Answer(result,summary));
+            if(!retry && attachment==null && string.IsNullOrWhiteSpace(input.Text) && drafts.TryDequeue(out var next))
+                RestoreDraft(next);
             SetEmpty();SaveHistory();PopulateHistory();
             if(feed.Extent.Height-feed.Viewport.Height-feed.Offset.Y<60) Scroll();
         }
@@ -148,8 +165,7 @@ public sealed partial class MainWindow : Window
             else
             {
                 messages.Children.RemoveAt(messages.Children.Count-1);
-                input.Text=entry.Text+(string.IsNullOrEmpty(input.Text)?"":Environment.NewLine+input.Text);
-                if(attachment==null) Attach(entry.Image);
+                RestoreDraft(entry);
             }
             SetEmpty();
             Notify(ex switch {OperationCanceledException=>cts.IsCancellationRequested?"已停止回答":"等待超时，请重试",

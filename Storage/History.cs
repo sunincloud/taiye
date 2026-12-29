@@ -16,26 +16,38 @@ public sealed class Chat
 public sealed class History(string folder)
 {
     private readonly string path = Path.Combine(Path.GetFullPath(folder), "history.json");
+    private const string BackupPrefix = "history.json.corrupt.";
+    private (long Length, DateTime Modified)? knownGood;
     private static readonly JsonSerializerOptions Options = new()
     {
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true
     };
 
-    public List<Chat> Load()
+    public List<Chat> Load() => Read().Chats;
+
+    private (List<Chat> Chats, bool Damaged) Read()
     {
+        knownGood = null;
         try
         {
             using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            var chats = JsonSerializer.Deserialize<List<Chat>>(stream, Options) ?? [];
+            var stamp = (stream.Length, File.GetLastWriteTimeUtc(stream.SafeFileHandle));
+            var chats = JsonSerializer.Deserialize<List<Chat>>(stream, Options);
+            if (chats is null) return ([], true);
             // Nullable annotations do not enforce collection element types.
-            chats.RemoveAll(chat => chat is null || string.IsNullOrWhiteSpace(chat.Id) ||
-                                    chat.Messages.Exists(message => message is null));
-            return chats;
+            int removed = chats.RemoveAll(chat => chat is null || string.IsNullOrWhiteSpace(chat.Id) ||
+                                                 chat.Messages.Exists(message => message is null));
+            if (removed == 0) knownGood = stamp;
+            return (chats, removed != 0);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or JsonException)
+        catch (JsonException)
         {
-            return [];
+            return ([], true);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return ([], false);
         }
     }
 
@@ -50,7 +62,22 @@ public sealed class History(string folder)
                 JsonSerializer.Serialize(stream, chats, Options);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temp, path, overwrite: true);
+            // Recheck only files that changed since we last loaded or saved them.
+            var existing = new FileInfo(path);
+            if (existing.Exists && knownGood != (existing.Length, existing.LastWriteTimeUtc) && Read().Damaged)
+                File.Copy(path, Path.Combine(existing.DirectoryName!, $"{BackupPrefix}{Guid.NewGuid():N}.bak"));
+
+            var snapshot = new FileInfo(temp);
+            var stamp = (snapshot.Length, snapshot.LastWriteTimeUtc);
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+            }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && ex is UnauthorizedAccessException or IOException)
+            {
+                if (!WindowsRename.TryReplace(temp, path)) throw;
+            }
+            knownGood = stamp;
         }
         finally
         {
@@ -63,6 +90,13 @@ public sealed class History(string folder)
         try
         {
             File.Delete(path);
+            knownGood = null;
+            foreach (var backup in Directory.EnumerateFiles(Path.GetDirectoryName(path)!, $"{BackupPrefix}*.bak"))
+            {
+                var name = Path.GetFileNameWithoutExtension(backup);
+                if (Guid.TryParseExact(name[BackupPrefix.Length..], "N", out _))
+                    File.Delete(backup);
+            }
         }
         catch (DirectoryNotFoundException)
         {

@@ -47,19 +47,38 @@ try
         Check(reader.ReadToEnd() == original, "replacement preserves open snapshot");
     }
     Check(history.Load().Single().Id == second.Id, "deleted chat stays deleted");
+    if (OperatingSystem.IsWindows())
+    {
+        using var reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            history.Save([chat]);
+            throw new Exception("replaced a file without delete sharing");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Check(history.Load().Single().Id == second.Id && Directory.GetFiles(folder).Single() == path,
+                  "blocked replacement preserves history and removes the temporary file");
+        }
+    }
 
     foreach (var broken in new[] { "[{", "null", "[null]", """[{"Messages":null}]""", """[{"Messages":[null]}]""" })
     {
         File.WriteAllText(path, broken);
         Check(history.Load().Count == 0 && File.ReadAllText(path) == broken, $"corrupt history: {broken}");
+        history.Save([chat]);
+        Check(history.Load().Single().Id == chat.Id &&
+              Directory.GetFiles(folder, "history.json.corrupt.*.bak").Any(file => File.ReadAllText(file) == broken),
+              "saving preserves the damaged file and writes the new history");
     }
 
     history.Save([chat]);
-    var other = Path.Combine(folder, "unrelated.txt");
+    Check(Directory.GetFiles(folder, "history.json.corrupt.*.bak").Length == 5, "valid saves do not create backups");
+    var other = Path.Combine(folder, "history.json.corrupt.unrelated.bak");
     File.WriteAllText(other, "keep");
     history.Clear();
     history.Clear();
-    Check(!File.Exists(path) && history.Load().Count == 0 && File.Exists(other), "targeted, idempotent clear");
+    Check(history.Load().Count == 0 && Directory.GetFiles(folder).Single() == other, "clear removes history and backups only");
 
     Directory.CreateDirectory(path);
     try

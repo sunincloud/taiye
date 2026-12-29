@@ -120,7 +120,7 @@ public sealed partial class MainWindow : Window
             Grid.SetRow(tools,narrow?1:0);Grid.SetColumn(tools,narrow?0:1);
             tools.Margin=new(0,narrow?5:0,0,0);
         };
-        composer=Card(Col(7,thumbnail,input,actions),23,White,"0 4 18 0 #0C193766, 0 1 3 0 #080F172A");
+        composer=Card(Col(7,switchDraft,thumbnail,input,actions),23,White,"0 4 18 0 #0C193766, 0 1 3 0 #080F172A");
         composer.Name="Composer";composer.Padding=new(13,13,12,12); composer.BorderBrush=Brush("#DDE1E9"); composer.BorderThickness=new(1);
         input.GotFocus+=(_,_)=>composer.BorderBrush=Brush("#95B9F5");
         input.LostFocus+=(_,_)=>composer.BorderBrush=Brush("#DDE1E9");

@@ -86,7 +86,32 @@ Until(()=>HasText("奶蛙深度思考中..."),4000);
 Click("Send");Until(()=>!HasText("奶蛙深度思考中..."));
 Check(Get<TextBox>("Question").Text=="继续","cancellation restores draft");
 Check(!Visible("FrogImageSlot"),"stopping removes the animation");
+var attach = typeof(MainWindow).GetMethod("Attach", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+string ImageData(string file)
+{
+    using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://Taiye/Assets/"+file));
+    using var bytes = new MemoryStream();
+    stream.CopyTo(bytes);
+    return "data:image/png;base64," + Convert.ToBase64String(bytes.ToArray());
+}
+var firstImage = ImageData("Mark.png");
+var nextImage = ImageData("Logo.png");
+attach.Invoke(win,[firstImage]);
+Get<TextBox>("Question").Text="第一题";Click("Send");
+attach.Invoke(win,[nextImage]);
+Get<TextBox>("Question").Text="下一题";Click("Send");
+Until(()=>Visible("SwitchDraft"));
+Check(Get<TextBox>("Question").Text=="第一题","cancellation restores the original question separately");
+Click("SwitchDraft");
+Check(Get<TextBox>("Question").Text=="下一题","the new draft is still available");
+Click("SwitchDraft");
 FakeHandler.Wait=false;
+Click("Send");
+Until(()=>FakeHandler.LastImage==firstImage);
+Check(FakeHandler.LastText=="第一题","resending pairs the original text with the original image");
+Click("Send");
+Until(()=>FakeHandler.LastImage==nextImage);
+Check(FakeHandler.LastText=="下一题" && !Visible("SwitchDraft"),"the next draft keeps its own image");
 Click("NewChat");
 Check(Get<TextBox>("Question").Text is null or "", "new chat resets composer");
 Check(!Directory.GetFiles(dir, "*",SearchOption.AllDirectories).Any(f=>File.ReadAllText(f).Contains("dummy-test-key")),"no key on disk");
@@ -149,6 +174,7 @@ if(args.Contains("--live-image"))
 class FakeHandler : HttpMessageHandler
 {
     public static bool Sent, Wait;
+    public static string? LastText, LastImage;
     public static string? Effort;
     public static int Count,LastMessages;
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)
@@ -157,6 +183,12 @@ class FakeHandler : HttpMessageHandler
         if(Wait) await Task.Delay(Timeout.Infinite, ct);
         using var body=System.Text.Json.JsonDocument.Parse(await req.Content!.ReadAsStringAsync(ct));
         Count++;LastMessages=body.RootElement.GetProperty("messages").GetArrayLength();
+        var content=body.RootElement.GetProperty("messages")[LastMessages-1].GetProperty("content");
+        if(content.ValueKind==System.Text.Json.JsonValueKind.Array)
+        {
+            LastText=content[0].GetProperty("text").GetString();
+            LastImage=content[1].GetProperty("image_url").GetProperty("url").GetString();
+        }
         Effort=body.RootElement.TryGetProperty("reasoning_effort",out var level)?level.GetString():null;
         Sent = req.RequestUri?.Host=="example.invalid" && req.Headers.Authorization?.Parameter=="dummy-test-key" && System.Text.Json.JsonDocument.Parse(await req.Content!.ReadAsStringAsync(ct)).RootElement.GetProperty("messages")[1].GetProperty("content").GetString()=="2+3";
         return new() { Content=new StringContent("""{"choices":[{"message":{"content":"答案是 5\n**结论：$$\\boxed{x^2}$$**\n验证 $x$"}}]}""",System.Text.Encoding.UTF8,"application/json") };
