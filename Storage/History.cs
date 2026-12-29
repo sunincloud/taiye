@@ -1,8 +1,63 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Taiye.Storage;
 
-public record Entry(string Role, string Text, string? Image = null);
+public record SearchSource(
+    string Title,
+    string Url,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Snippet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Engine = null);
+
+public record AttachedDoc(
+    string Name,
+    string Kind,
+    string ExtractedText);
+
+public record AgentStepRecord(
+    string Tool,
+    string Label,
+    string Summary,
+    bool Succeeded = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Input = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null,
+    int ElapsedMs = 0);
+
+public record TraceNode(
+    string Kind,
+    string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tool = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Input = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null,
+    bool Succeeded = true,
+    int ElapsedMs = 0,
+    int BatchId = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawInput = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ApprovalStatus = null);
+
+public record Entry(
+    string Role,
+    string Text,
+    string? Image = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reasoning = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<SearchSource>? Sources = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Images = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<AttachedDoc>? Documents = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<AgentStepRecord>? AgentSteps = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UsageSummary = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<TraceNode>? Trace = null)
+{
+    public List<string> AllImages()
+    {
+        var list = new List<string>();
+        if (!string.IsNullOrEmpty(Image)) list.Add(Image);
+        if (Images != null)
+            foreach (var img in Images)
+                if (!string.IsNullOrEmpty(img) && !list.Contains(img)) list.Add(img);
+        return list;
+    }
+}
 
 public sealed class Chat
 {

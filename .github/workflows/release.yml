@@ -1,0 +1,188 @@
+name: Build & Auto Release
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (e.g. v3.0.0; leave empty to auto-generate v3.0.0-build.<run_number>)'
+        required: false
+        default: ''
+      prerelease:
+        description: 'Mark as pre-release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run all 5 test suites
+        shell: pwsh
+        run: |
+          $suites = @('Tests/AI', 'Tests/Camera', 'Tests/Storage', 'Tests/Settings', 'Tests/Ui')
+          foreach ($s in $suites) {
+            Write-Host "=== Running $s ==="
+            dotnet run --project $s -p:NuGetAudit=false
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+  build:
+    name: Publish (${{ matrix.rid }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            ext: '.exe'
+          - os: ubuntu-latest
+            rid: linux-x64
+            ext: ''
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish single-file self-contained binary (${{ matrix.rid }})
+        shell: pwsh
+        run: |
+          dotnet publish Desktop/Desktop.csproj `
+            -c Release `
+            -r ${{ matrix.rid }} `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -p:NuGetAudit=false `
+            -o publish/${{ matrix.rid }}
+
+      - name: Package release assets (${{ matrix.rid }})
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $rid = '${{ matrix.rid }}'
+          if ($rid -eq 'win-x64') {
+            Copy-Item "publish/$rid/Taiye.exe" "release-assets/Taiye-win-x64.exe"
+            $stage = "stage/$rid"
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            Copy-Item "publish/$rid/Taiye.exe" "$stage/Taiye.exe"
+            if (Test-Path "README.md") { Copy-Item "README.md" "$stage/README.md" }
+            if (Test-Path "THIRD_PARTY_NOTICES.md") { Copy-Item "THIRD_PARTY_NOTICES.md" "$stage/THIRD_PARTY_NOTICES.md" }
+            Compress-Archive -Path "$stage/*" -DestinationPath "release-assets/Taiye-win-x64.zip" -Force
+          } else {
+            chmod +x "publish/$rid/Taiye"
+            $stage = "stage/$rid"
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+            Copy-Item "publish/$rid/Taiye" "$stage/Taiye"
+            if (Test-Path "README.md") { Copy-Item "README.md" "$stage/README.md" }
+            if (Test-Path "THIRD_PARTY_NOTICES.md") { Copy-Item "THIRD_PARTY_NOTICES.md" "$stage/THIRD_PARTY_NOTICES.md" }
+            tar -czf "release-assets/Taiye-linux-x64.tar.gz" -C $stage .
+          }
+
+          $lines = @()
+          Get-ChildItem release-assets -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant()
+            $lines += "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Encoding utf8NoBOM "release-assets/SHA256SUMS-$rid.txt"
+          Get-ChildItem release-assets | Format-Table Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}} -AutoSize
+
+      - name: Upload artifact (${{ matrix.rid }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: taiye-${{ matrix.rid }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Merge SHA256 checksums
+        shell: bash
+        run: |
+          cat dist-release/SHA256SUMS-*.txt | sort -k2 > dist-release/SHA256SUMS.txt
+          rm -f dist-release/SHA256SUMS-*.txt
+          ls -lh dist-release/
+          cat dist-release/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_PRE: ${{ inputs.prerelease }}
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="v3.0.0-build.${GITHUB_RUN_NUMBER}"
+          fi
+
+          PRE_FLAG=""
+          if [[ "${INPUT_PRE}" == "true" ]] || [[ "${TAG}" == *-* ]]; then
+            PRE_FLAG="--prerelease"
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Updating existing release ${TAG}..."
+            gh release upload "${TAG}" dist-release/* --clobber
+          else
+            echo "Creating release ${TAG}..."
+            gh release create "${TAG}" dist-release/* \
+              --title "太爷搜题 ${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --generate-notes \
+              ${PRE_FLAG}
+          fi

@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
+using static Taiye.Desktop.Ui;
 using Avalonia.Themes.Fluent;
 
 namespace Taiye.Desktop;
@@ -29,7 +33,24 @@ public sealed class App : Application
     {
         RequestedThemeVariant = ThemeVariant.Light;
         Styles.Add(new FluentTheme());
-        Resources["SystemAccentColor"]=Avalonia.Media.Color.Parse("#1479E8");
+        Palette.Apply(Appearance.Default);
+        Resources["TextControlBorderBrush"]=Line;
+        Resources["TextControlBorderBrushPointerOver"]=Palette.Focus;
+        Resources["TextControlBorderBrushFocused"]=Accent;
+        Resources["TextControlBackground"]=Palette.Canvas;
+        Resources["TextControlBackgroundPointerOver"]=Surface;
+        Resources["TextControlBackgroundFocused"]=Surface;
+        Resources["TextControlPlaceholderForeground"]=Muted;
+        Resources["TextControlPlaceholderForegroundFocused"]=Muted;
+        Resources["ButtonBackgroundDisabled"]=Palette.Disabled;
+        var popup=new Style(x=>x.OfType<FlyoutPresenter>());
+        popup.Setters.Add(new Setter(FlyoutPresenter.BackgroundProperty,Brushes.Transparent));
+        popup.Setters.Add(new Setter(FlyoutPresenter.PaddingProperty,new Thickness(0)));
+        popup.Setters.Add(new Setter(FlyoutPresenter.BorderThicknessProperty,new Thickness(0)));
+        Styles.Add(popup);
+        Resources["TextControlForeground"]=Ink;
+        Resources["TextControlForegroundFocused"]=Ink;
+        Resources["TextControlSelectionHighlightColor"]=Selected;
     }
 
     public override void OnFrameworkInitializationCompleted()

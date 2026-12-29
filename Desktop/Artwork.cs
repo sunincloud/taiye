@@ -1,24 +1,32 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Threading;
-using Taiye.Storage;
-using static Taiye.Desktop.Ui;
 
 namespace Taiye.Desktop;
 
 internal sealed class Viewfinder : Control
 {
+    private void OnThemeChanged(object? sender, AvaloniaPropertyChangedEventArgs e) => InvalidateVisual();
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Palette.CameraFrame.PropertyChanged += OnThemeChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Palette.CameraFrame.PropertyChanged -= OnThemeChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
     public override void Render(DrawingContext c)
     {
-        var w=Bounds.Width;var h=Bounds.Height;var dot=Brush("#19607493");
+        var w=Bounds.Width;var h=Bounds.Height;var dot=Palette.CameraGrid;
         for(double x=w/2%20;x<w;x+=20)
             for(double y=h/2%20;y<h;y+=20) c.DrawEllipse(dot,null,new(x,y),.8,.8);
-        var p=new Pen(Brush("#92A1B8"),2,lineCap:PenLineCap.Round);
-        var dx=Math.Min(w*.36,h*.47);var dy=dx*.73;
+        var p=new Pen(Palette.CameraFrame,2,lineCap:PenLineCap.Round);
+        var dx=Math.Min(w*.36,h*.38);var dy=dx*.78;
         foreach(int x in new[]{-1,1}) foreach(int y in new[]{-1,1})
         {
             double a=w/2+x*dx,b=h/2+y*dy;

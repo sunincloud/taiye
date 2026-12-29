@@ -90,6 +90,34 @@ try
     {
         Check(Directory.GetFiles(folder).Single() == other, "failed replacement leaves no temporary copy");
     }
+
+    var creds = new CredentialStore(folder);
+    creds.Save(new Dictionary<string, SavedCredential> { ["OpenAI"] = new("https://api.openai.com/v1", "sk-secret-roundtrip-12345") });
+    var loadedCreds = creds.Load();
+    Check(loadedCreds.TryGetValue("OpenAI", out var savedCred) && savedCred.Key == "sk-secret-roundtrip-12345", "credential store round trip");
+    if (OperatingSystem.IsWindows())
+        Check(!File.ReadAllText(Path.Combine(folder, "credentials.dat")).Contains("sk-secret-roundtrip-12345"), "Windows DPAPI stores ciphertext without plaintext key");
+    creds.Clear();
+    Check(creds.Load().Count == 0, "credential store clear removes saved keys");
+
+    var memStore = new LearningMemory(folder);
+    var snap = new MemorySnapshot();
+    LearningMemory.AddOrUpdateFact(snap, "goal", "备战 2027 高考数学");
+    var m = LearningMemory.AddMistake(snap, "数学", "定积分换元", "计算积分", "漏换上下限", "换元必换限");
+    var t0 = new DateTime(2026, 12, 30, 10, 0, 0);
+    m.RecordReview(5, t0);
+    Check(m.Repetitions == 1 && m.IntervalDays == 1 && m.NextReviewAt == t0.AddDays(1), "SM-2 first perfect review sets 1-day interval");
+    m.RecordReview(5, t0.AddDays(1));
+    Check(m.Repetitions == 2 && m.IntervalDays == 6, "SM-2 second perfect review sets 6-day interval");
+    m.RecordReview(1, t0.AddDays(7));
+    Check(m.Repetitions == 0 && m.IntervalDays == 1, "SM-2 forgotten review resets repetitions");
+    memStore.Save(snap);
+    var reloadedMem = memStore.Load();
+    Check(reloadedMem.Facts.Count == 1 && reloadedMem.Mistakes.Count == 1 &&
+        LearningMemory.BuildPromptSummary(reloadedMem).Contains("定积分换元") &&
+        LearningMemory.Recall(reloadedMem, "数学").Contains("漏换上下限"), "learning memory and mistake book round trip");
+    memStore.Clear();
+    Check(memStore.Load().Mistakes.Count == 0, "learning memory clear removes file");
 }
 finally
 {

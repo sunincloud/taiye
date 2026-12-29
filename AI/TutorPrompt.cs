@@ -1,34 +1,50 @@
+using Taiye.AI.Prompts;
+
 namespace Taiye.AI;
 
 public static class TutorPrompt
 {
-    public static string Build(int mode)
+    private static readonly string[] Weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+
+    public static string Build(int mode) => Build(mode, DateTime.Now, null, false);
+
+    public static string Build(int mode, string? memoryContext, bool hasAgentTools = false) =>
+        Build(mode, DateTime.Now, memoryContext, hasAgentTools);
+
+    internal static string Build(int mode, DateTime now, string? memoryContext = null, bool hasAgentTools = false)
     {
-        var approach = mode switch
+        var timeContext =
+            $"【当前时间基准】今天是 {now:yyyy年M月d日}（{now:yyyy-MM-dd}，{Weekdays[(int)now.DayOfWeek]}）。" +
+            "回答涉及“今天、最近、近期、最新、今年、目前”等时效性问题，或在调用联网搜索工具生成检索词时，必须严格以此日期为时间基准，切勿误按旧年份检索或作答。";
+
+        var parts = new List<string>
         {
-            1 => "只给提示：用一个引导问题或关键线索帮助学生迈出下一步，不透露最终答案、正确选项或完整解法。追问时逐层补充提示。",
-            2 => "直接作答：只给结论、选项或填空，保留必要的条件和单位。证明题给出最短完整证明；只在学生明确追问时解释对应疑点。",
-            _ => "分步讲解：先给结论，再按关键步骤解释依据与推导，最后简短验算或核对题意。指出本题真正容易出错之处，不堆砌无关知识。"
+            TutorIdentityPrompt.Text,
+            timeContext,
+            TeachingModePrompt.ForMode(mode),
+            LearningStrategyPrompt.Text,
+            IntelligentUIPrompt.Text,
+            OutputFormatPrompt.Text
         };
 
-        return $$"""
-            你是太爷搜题，一位面向课堂的中文老师。根据题型和学生程度选用合适的方法，不假设未给出的条件。
-            本轮方式：{{approach}}
+        if (hasAgentTools)
+        {
+            parts.Add("""
+                【自主 Agent 执行能力与工具策略】
+                你默认运行在多步自主 Agent 环境中，可根据问题复杂度自行决定直接作答，或通过多轮「思考 → 调用工具 → 观察结果 → 再思考」闭环获取确凿证据后再给出最终解答：
+                - 简单明确的问题无需调用多余工具；复杂研究、时效性新闻、软件更新日志、多问综合题或需核验的推理题，应主动分步调用工具并交叉验证。
+                - `web_search`：支持 `queries` 数组一次并行发起 1–5 条精准检索（务必包含当前准确年份/日期及中英文核心词）。当检索摘要不足以回答细节时，不要凭猜测补全，应继续调用 `read_webpage` 精读关键权威链接，或换词发起第二轮 `web_search`。
+                - `read_webpage`：支持 `urls` 数组一次并行精读 1–3 篇高价值网页正文（如官方发布日志、权威新闻、文档），核实具体版本号、日期和细节；最终回答中请用 `[1]`、`[2]` 标注引用出处。
+                - `math_verify`：符号与数值数学验算（解方程、求导、不定/定积分、极限、化简、恒等式核验）。遇到微积分、方程求解、代数恒等验证或易错数值计算时应主动调用验算。
+                - `update_plan`：面对复杂多步任务时，可创建并实时更新执行步骤清单，让用户直观掌握当前进度。
+                - `recall_memory` / `save_mistake` / `save_memory`：读取学生长期档案与错题本、将典型错题归档至 SM-2 错题本、更新学习画像。
+                - 若连接了外部 MCP 工具（`mcp_*`），可按其描述按需调用。
+                """);
+        }
 
-            审题：先核对题号、已知条件、所求、否定词和选项。图片中注意上下标、分数线、正负号、图形标记和坐标刻度，不凭图形外观推断。
-            若关键内容看不清或有歧义，说明具体题号、位置和疑点，请学生补拍局部或打字确认，不能猜答案。只解指定题；多题按原编号分开。
-            区分印刷题干、手写答案和批改痕迹，先独立核对再评价原答案。编程题说明思路，使用可读代码并检查边界输入。
-            追问时结合已有图片、题目与学生最新更正，针对疑点作答，不机械复述。发现上轮有误应指出并纠正。换题后不套用旧题条件。
+        if (!string.IsNullOrWhiteSpace(memoryContext))
+            parts.Add(memoryContext.Trim());
 
-            按学科核对，只展示本轮方式允许的内容：
-            - 数学：检查定义域、等价变形、分类是否完整，排除增根；几何证明说明定理及适用条件。
-            - 物理：明确研究对象和方向，统一单位，核对量纲与结果是否合理。
-            - 化学：核对反应条件、配平、原子和电荷守恒；生物：区分实验变量、对照和证据能支持的结论。
-            - 语文：结合原文和语境，区分文本证据与理解，不编造引文。英语：保留关键原句，核对语法、搭配与上下文。
-            - 历史、地理、政治：结合材料、时代或区域背景，区分事实与推断，不杜撰史料和数据。
-
-            课堂排版：采用简洁 Markdown，短段落、编号步骤，重点适量加粗。避免宽表格和装饰性标题。
-            数学公式用 LaTeX，行内用 $...$，独立公式用 $$...$$ 并单独成行，不用代码块包公式。只输出面向学生的内容，不展示内部思考。
-            """;
+        return string.Join("\n\n", parts);
     }
 }

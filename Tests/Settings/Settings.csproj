@@ -7,7 +7,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" Version="11.3.24"/>
-    <Compile Include="../../Desktop/Ui.cs" Link="Ui.cs"/>
+    <ProjectReference Include="../../AI/AI.csproj" />
+    <Compile Include="../../Desktop/Theme.cs" Link="Theme.cs"/>
     <Compile Include="../../Desktop/Effort.cs" Link="Effort.cs"/>
+    <EmbeddedResource Include="../../Desktop/Assets/StardustAtlas.png" LogicalName="Taiye.Assets.StardustAtlas.png" />
   </ItemGroup>
 </Project>

@@ -11,10 +11,16 @@
 1. 在 Releases 下载适合自己系统的文件。两个版本都自带 .NET 运行时，无需另外安装 SDK。
    - **Windows x64**：下载 `Taiye.exe`，双击启动。
    - **Linux x64**：下载 `Taiye`，在下载目录执行 `chmod +x Taiye && ./Taiye`。需要 X11 或 XWayland 桌面及中文字体。
-2. 打开 **设置 → 模型**，填写自己的 HTTPS 服务基础地址和 API Key，点击 **完成**。界面里填写的凭据只在本次运行中生效。
-3. 选择服务实际提供的模型。先发一道文字题确认连接正常；拍题请选择支持图片输入的模型。
+2. 打开 **设置 → 模型与服务**，选择 ChatGPT（OpenAI）、DeepSeek、Gemini 或自定义服务。官方服务已填好地址，自定义服务需要填写兼容 OpenAI 的 HTTPS 基础地址。填写对应服务的 API Key。
+3. 点击 **模型列表** 搜索并选择模型，或直接输入完整的模型 ID。点击 **完成**。拍题请选择支持图片输入的模型。
 
-本项目不提供服务地址、密钥或调用额度。服务需兼容 OpenAI Chat Completions 格式，程序会在基础地址后追加 `/models` 和 `/chat/completions`，不用重复填写这些路径。若服务不支持 `reasoning_effort`，可在模型设置中关闭思考强度参数后重试。
+在输入框右侧点击模型名称可查看当前推理配置。再次点击弹层内的模型名称可切换模型。设置页的 **测试连接** 只读取模型列表。
+
+服务提供档位、预算范围或运行模式时，应用按模型声明展示可用选项。模型列表没有这些信息时，应用会尝试读取模型详情。无法确认能力时使用服务默认值。拖动轨道可预览设置，松手时提交选项，点击右上角重置图标恢复默认。
+
+自定义服务会在基础地址后追加 `/models` 和 `/chat/completions`。Gemini 使用 Google 的模型列表接口和 OpenAI 兼容聊天接口。界面输入的密钥和自定义地址只在本次运行中生效。
+
+在 **设置 → 外观** 中选择浅色或深色主题，并设置强调色。支持色板和 `#RRGGBB` 输入，点击 **完成** 保存，取消会恢复之前的外观。
 
 ## 拍题和追问
 
@@ -33,7 +39,7 @@
 
 ## 从源码构建
 
-需要 .NET 10 SDK 和可用的 NuGet 源。界面基于 Avalonia；相机使用 FlashCap，公式渲染使用 CSharpMath 和 SkiaSharp。
+需要 .NET 10 SDK 和可用的 NuGet 源。界面基于 Avalonia；相机使用 FlashCap，公式渲染使用 CSharpMath 和 SkiaSharp。推理轨道星尘与弹簧曲线源自 Magic UI Particles 与 Motion，完整授权说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ```bash
 git clone https://github.com/sunincloud/taiye-logo.git
