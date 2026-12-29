@@ -1,5 +1,6 @@
 using Avalonia;
 using Taiye.AI;
+using Taiye.Storage;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -191,14 +192,71 @@ public sealed partial class MainWindow
         var clear=ButtonOf(Label("清空记录",14,Palette.Danger),()=>
             Confirm("清空全部记录？","此设备上的所有对话、题目图片与已保存的 API 密钥都将删除。",ClearRecords));
         clear.Background=Palette.DangerFill; clear.Padding=new(14,9);
-        string location=history==null?"目录不可用，仅保留在内存中。":
-            OperatingSystem.IsWindows()?@"保存在 D:\太爷。关闭保存不会删除已有记录。":
-            "保存在系统临时目录，可能被系统清理。关闭保存不会删除已有记录。";
-        string keyHint=credentialStore==null?"目录不可用，密钥仅本次运行有效。":
-            OperatingSystem.IsWindows()?"使用 Windows 当前用户 DPAPI 加密保存，重启或更新程序后自动记住。公共电脑请关闭。":
-            "以 0600 仅当前用户可读权限保存，重启或更新程序后自动记住。公共电脑请关闭。";
-        var data=Col(20,Option(saveTitle,location,remember),Rule(),
-            Option(keyTitle,keyHint,saveKey),Rule(),
+        var locationHint=Hint("");
+        var keyHintBlock=Hint("");
+        var folderInput=new TextBox { Name="DataFolderInput", Text=dataFolder??"", Watermark=DataDirectory.DefaultPath(), FontSize=13, CornerRadius=new(8) };
+        folderInput.MinHeight=Space.ControlHeight;
+        var openFolderBtn=ButtonOf(Label("打开目录",13),()=>{ if(dataFolder!=null) OpenFolderInFileManager(dataFolder); },"在系统文件管理器中打开当前数据目录","OpenDataFolder");
+        openFolderBtn.Background=Subtle; openFolderBtn.Padding=new(12,7);
+        void RefreshDataStorageUi()
+        {
+            folderInput.Text=dataFolder??"";
+            openFolderBtn.IsEnabled=dataFolder!=null && Directory.Exists(dataFolder);
+            remember.IsEnabled=history!=null;
+            saveKey.IsEnabled=credentialStore!=null;
+            locationHint.Text=dataFolder==null
+                ? "当前目录不可用，仅保留在内存中。可在下方选择一个可写目录启用本地持久化。"
+                : $"当前保存在 {dataFolder}。关闭保存不会删除已有记录。";
+            keyHintBlock.Text=credentialStore==null
+                ? "目录不可用，密钥仅本次运行有效。"
+                : (OperatingSystem.IsWindows()
+                    ? "使用 Windows 当前用户 DPAPI 加密保存，重启或更新程序后自动记住。公共电脑请关闭。"
+                    : "以 0600 仅当前用户可读权限保存，重启或更新程序后自动记住。公共电脑请关闭。");
+        }
+        void CommitFolderChange(string path,bool reset)
+        {
+            if(SwitchDataFolder(path,reset,out var msg))
+            {
+                remember.IsChecked=persist;
+                saveKey.IsChecked=rememberKey;
+                RefreshDataStorageUi();
+                Notify(msg);
+            }
+            else Notify(msg);
+        }
+        var browseFolderBtn=ButtonOf(Label("浏览…",13),async ()=>
+        {
+            try
+            {
+                var picked=await StorageProvider.OpenFolderPickerAsync(new()
+                {
+                    Title="选择太爷搜题数据存放目录",
+                    AllowMultiple=false
+                });
+                var local=picked.FirstOrDefault()?.Path.LocalPath;
+                if(!string.IsNullOrWhiteSpace(local))
+                    CommitFolderChange(local,reset:false);
+            }
+            catch { Notify("无法打开目录选择器，可直接输入完整路径后点击迁移"); }
+        },"选择自定义数据存放目录","BrowseDataFolder");
+        browseFolderBtn.Background=Subtle; browseFolderBtn.Padding=new(12,7);
+        var applyFolderBtn=ButtonOf(Label("迁移至此",13,Palette.OnAction,FontWeight.Medium),()=>CommitFolderChange(folderInput.Text??"",reset:false),"将现有历史、设置、错题本与加密密钥安全迁移到指定目录","ApplyDataFolder");
+        applyFolderBtn.Background=Palette.Action; applyFolderBtn.Padding=new(12,7);
+        var resetFolderBtn=ButtonOf(Label("恢复默认",13),()=>CommitFolderChange("",reset:true),$"恢复为系统默认目录（{DataDirectory.DefaultPath()}）并迁移数据","ResetDataFolder");
+        resetFolderBtn.Background=Subtle; resetFolderBtn.Padding=new(12,7);
+        RefreshDataStorageUi();
+
+        var folderSection=Col(10,
+            Label("数据存放位置",15),
+            Hint($"保存历史对话、偏好设置、学习记忆与加密密钥。默认目录：{DataDirectory.DefaultPath()}。切换时会自动安全复制现有数据，不删除原目录文件。"),
+            Cells("*,Auto","Auto",(folderInput,0,0),(browseFolderBtn,1,0)),
+            Row(8,applyFolderBtn,openFolderBtn,resetFolderBtn));
+        browseFolderBtn.Margin=new(8,0,0,0);
+
+        var data=Col(20,
+            folderSection,Rule(),
+            Cells("*,Auto","Auto",(Col(3,Label(saveTitle,15),locationHint),0,0),(remember,1,0)),Rule(),
+            Cells("*,Auto","Auto",(Col(3,Label(keyTitle,15),keyHintBlock),0,0),(saveKey,1,0)),Rule(),
             Col(10,Label("清空历史对话",15),Hint("删除本机全部对话、题目图片和已保存密钥，无法恢复。公共电脑用完请清空记录。"),clear));
         var about=Col(16,AppArt.Picture("AboutLogo",AppArt.Logo,124).Center(),
             Hint("拍下题目、上传图片或输入问题，在同一段对话中继续追问。"),Rule(),

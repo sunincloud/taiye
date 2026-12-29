@@ -20,6 +20,59 @@ public sealed partial class MainWindow : Window
         bool WebSearchEnabled=true,WebSearchMode WebSearchMode=WebSearchMode.Auto,
         LocalSearchEngine LocalSearchEngine=LocalSearchEngine.Auto,string? SearxngUrl=null,
         bool WebSearchFetchPages=true,bool AgentToolsEnabled=true,List<McpServerConfig>? McpServers=null,bool McpRequireApproval=true);
+    private void BindStorage(string? folder)
+    {
+        dataFolder=folder;
+        if(folder!=null)
+        {
+            history=new History(folder);
+            learningMemory=new LearningMemory(folder);
+            credentialStore=new CredentialStore(folder);
+            preferencesPath=Path.Combine(folder,"preferences.json");
+        }
+        else
+        {
+            history=null;
+            learningMemory=null;
+            credentialStore=null;
+            preferencesPath=null;
+        }
+    }
+    private bool SwitchDataFolder(string targetFolder,bool resetToDefault,out string message)
+    {
+        try
+        {
+            bool wasMemoryOnly=dataFolder==null;
+            var next=resetToDefault
+                ? DataDirectory.ResetToDefault(dataFolder,storageConfigOverride)
+                : DataDirectory.Migrate(dataFolder,targetFolder,storageConfigOverride);
+            BindStorage(next);
+            if(wasMemoryOnly) { persist=true; rememberKey=true; }
+            SavePreferences();
+            SaveHistory();
+            SaveMemory();
+            message=resetToDefault?$"已恢复默认数据目录：{next}":$"已迁移并切换数据目录：{next}";
+            return true;
+        }
+        catch(Exception ex)
+        {
+            message=ex.Message;
+            return false;
+        }
+    }
+    private static void OpenFolderInFileManager(string folder)
+    {
+        try
+        {
+            if(!Directory.Exists(folder)) return;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName=folder,
+                UseShellExecute=true
+            });
+        }
+        catch { }
+    }
     private void LoadLocal(string configDirectory)
     {
         Preferences? loadedPrefs=null;

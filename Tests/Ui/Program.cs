@@ -13,7 +13,8 @@ var configDir=Path.Combine(dir,"testing-config");
 Directory.CreateDirectory(configDir);
 var presetFile=Path.Combine(configDir,"文本文件.txt");
 File.WriteAllLines(presetFile,["api:https://example.invalid/v1/","key:dummy-test-key"]);
-var win = new MainWindow(dir, new HttpClient(new FakeHandler()), false,configDir);
+var storageCfg = Path.Combine(dir, "storage-pointer.json");
+var win = new MainWindow(dir, new HttpClient(new FakeHandler()), false, configDir, storageCfg);
 File.Delete(presetFile);
 win.Show();
 void Flush() => Dispatcher.UIThread.RunJobs();
@@ -298,13 +299,19 @@ win.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape,Avalonia.Input.RawInputModi
 Check(!Visible("RetryAnswer") && !HasText("答案是 5"),"changing services starts a new chat");
 Click("Search");Get<TextBox>("Filter").Text="private query";
 Click("Settings"); Click("DataTab");
+Check(Visible("DataFolderInput") && Visible("BrowseDataFolder") && Visible("ApplyDataFolder") && Visible("OpenDataFolder") && Visible("ResetDataFolder"),"data folder location controls visible in Data tab");
+var migratedDir = Path.Combine(dir, "moved-data");
+Get<TextBox>("DataFolderInput").Text = migratedDir; Flush();
+Click("ApplyDataFolder");
+Check(File.Exists(Path.Combine(migratedDir, "preferences.json")) && Taiye.Storage.DataDirectory.LoadCustomPath(storageCfg) == Path.GetFullPath(migratedDir),
+    "migrating data folder copies data live and persists custom location");
 var remember=Get<ToggleSwitch>("Remember");remember.IsChecked=false;
 void ByText(string title) { var b=win.GetVisualDescendants().OfType<Button>().First(e=>e.Content is TextBlock t && t.Text==title); b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));Flush(); }
 ByText("清空记录");ByText("确认删除");
 Check(!Visible("Filter") || string.IsNullOrEmpty(Get<TextBox>("Filter").Text),"clear also removes query");
 Get<TextBox>("Question").Text="2+3";Click("Send");
 Check(FakeHandler.Effort==null && FakeHandler.LastMessages==2,"optional effort omitted and no cross-service context");
-Check(!File.Exists(Path.Combine(dir,"history.json")),"disabling history before clearing is respected");
+Check(!File.Exists(Path.Combine(migratedDir,"history.json")),"disabling history before clearing is respected");
 win.Close();
 win=new MainWindow(null,new HttpClient(new FakeHandler()),false,configDir);
 win.Show();Flush();

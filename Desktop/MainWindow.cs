@@ -14,12 +14,14 @@ namespace Taiye.Desktop;
 
 public sealed partial class MainWindow : Window
 {
-    private readonly string? preferencesPath;
+    private string? dataFolder;
+    private string? preferencesPath;
+    private readonly string? storageConfigOverride;
     private readonly HttpClient http;
-    private readonly History? history;
-    private readonly LearningMemory? learningMemory;
+    private History? history;
+    private LearningMemory? learningMemory;
     private MemorySnapshot memorySnapshot = new();
-    private readonly CredentialStore? credentialStore;
+    private CredentialStore? credentialStore;
     private readonly McpHost mcpHost;
     private readonly List<McpServerConfig> mcpServers = [];
     private readonly List<Chat> chats = [];
@@ -56,18 +58,13 @@ public sealed partial class MainWindow : Window
     private bool autoFold=true;
     private int noticeId;
 
-    public MainWindow(string? folder, HttpClient client, bool startCamera=true, string? configDirectory=null)
+    public MainWindow(string? folder, HttpClient client, bool startCamera=true, string? configDirectory=null, string? storageConfigPath=null)
     {
         http=client;
         mcpHost=new McpHost(client);
-        if(folder!=null)
-        {
-            history=new History(folder);
-            learningMemory=new LearningMemory(folder);
-            credentialStore=new CredentialStore(folder);
-            preferencesPath=Path.Combine(folder,"preferences.json");
-        }
-        else { persist=false; rememberKey=false; }
+        storageConfigOverride=storageConfigPath;
+        BindStorage(folder);
+        if(folder==null) { persist=false; rememberKey=false; }
         Title="太爷搜题"; Width=1360; Height=824; MinWidth=900; MinHeight=560;
         Icon=new WindowIcon(AppArt.Mark);
         FontFamily=new FontFamily(OperatingSystem.IsWindows()?"Microsoft YaHei UI, Segoe UI":"WenQuanYi Micro Hei, Noto Sans CJK SC, sans-serif");

@@ -118,6 +118,30 @@ try
         LearningMemory.Recall(reloadedMem, "数学").Contains("漏换上下限"), "learning memory and mistake book round trip");
     memStore.Clear();
     Check(memStore.Load().Mistakes.Count == 0, "learning memory clear removes file");
+
+    // Configurable data directory & safe migration checks
+    Check(Path.IsPathFullyQualified(DataDirectory.DefaultPath()), "DefaultPath returns fully qualified OS data path");
+    var cfgPointer = Path.Combine(root.FullName, "pointer", "storage.json");
+    var srcDir = Path.Combine(root.FullName, "src-data");
+    var dstDir = Path.Combine(root.FullName, "dst-data");
+    Directory.CreateDirectory(srcDir);
+    new History(srcDir).Save([chat]);
+    File.WriteAllText(Path.Combine(srcDir, "preferences.json"), """{"Model":"demo"}""");
+    new LearningMemory(srcDir).Save(snap);
+    var migrated = DataDirectory.Migrate(srcDir, dstDir, cfgPointer);
+    Check(migrated == Path.GetFullPath(dstDir) &&
+          File.Exists(Path.Combine(dstDir, "history.json")) &&
+          File.Exists(Path.Combine(dstDir, "preferences.json")) &&
+          File.Exists(Path.Combine(dstDir, "memory.json")) &&
+          File.Exists(Path.Combine(srcDir, "history.json")) &&
+          DataDirectory.Open(cfgPointer) == Path.GetFullPath(dstDir),
+          "DataDirectory.Migrate copies files safely, keeps originals, and persists custom folder");
+    try
+    {
+        DataDirectory.Migrate(dstDir, "relative-not-allowed", cfgPointer);
+        throw new Exception("relative path accepted");
+    }
+    catch (ArgumentException) { Check(true, "DataDirectory.Migrate rejects relative paths"); }
 }
 finally
 {
