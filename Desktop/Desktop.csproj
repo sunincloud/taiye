@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Taiye</AssemblyName>
+    <RootNamespace>Taiye.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Taiye.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/Mark.png;Assets/Logo.png;Assets/Waiting.jpg;Assets/Writing.png;Assets/Done.png" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+    <PackageReference Include="CSharpMath.SkiaSharp" Version="0.5.1" />
+    <ProjectReference Include="../AI/AI.csproj" />
+    <ProjectReference Include="../Camera/Camera.csproj" />
+    <ProjectReference Include="../Storage/Storage.csproj" />
+  </ItemGroup>
+</Project>
